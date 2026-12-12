@@ -62,6 +62,7 @@ input[type=range]{flex:1;accent-color:var(--acc);height:44px;margin:0}
     <div class="modes" id="modes" role="group" aria-label="Mode"></div>
     <label class="trail">Trails<input id="trail" type="range" min="0" max="100" value="70" aria-label="Trail length"></label>
     <button id="fs">Fullscreen</button>
+    <button id="lang" lang="zh-Hans">中文</button>
     <div id="name">No song loaded</div>
   </div>
 </div>
@@ -88,7 +89,7 @@ function resize(){dpr=Math.min(devicePixelRatio||1,2);W=cv.width=buf.width=Math.
 const ro=new ResizeObserver(resize);ro.observe(fig);
 
 function fmt(s){if(!isFinite(s))return'0:00';s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
-function load(f){if(!f||!f.type.startsWith('audio'))return;if(listening)stopMic();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);audio.src=url;nameEl.textContent=f.name;playB.disabled=false;hint.style.display='none';start()}
+function load(f){if(!f||!f.type.startsWith('audio'))return;if(listening)stopMic();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);audio.src=url;nameKey=null;nameEl.textContent=f.name;playB.disabled=false;hint.style.display='none';start()}
 document.getElementById('file').addEventListener('change',e=>load(e.target.files[0]));
 fig.addEventListener('dragover',e=>{e.preventDefault();fig.classList.add('drag')});
 fig.addEventListener('dragleave',()=>fig.classList.remove('drag'));
@@ -99,20 +100,20 @@ let listening=false,stream=null,micNode=null,wl=null;const micB=document.getElem
 async function wake(on){try{if(on&&!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}else if(!on&&wl){await wl.release();wl=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(listening||!audio.paused))wake(true)});
 function stopMic(){if(stream)stream.getTracks().forEach(k=>k.stop());if(micNode)micNode.disconnect();stream=micNode=null;listening=false;
-  if(an){an.minDecibels=-100;an.maxDecibels=-30}micB.textContent='Listen';micB.setAttribute('aria-pressed','false');if(audio.paused)wake(false)}
+  if(an){an.minDecibels=-100;an.maxDecibels=-30}micB.textContent=tr('listen');micB.setAttribute('aria-pressed','false');if(audio.paused)wake(false)}
 async function startMic(){try{ensureCtx();await actx.resume();audio.pause();
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   const src=actx.createMediaStreamSource(stream);micNode=actx.createGain();micNode.gain.value=2.5;src.connect(micNode);micNode.connect(an);
-  an.minDecibels=-90;an.maxDecibels=-22;listening=true;hint.style.display='none';micB.textContent='Stop listening';micB.setAttribute('aria-pressed','true');
-  nameEl.textContent='Listening through the microphone. Play music nearby.';wake(true)}
-  catch(e){nameEl.textContent='The microphone is unavailable. Allow microphone access for this app and try again.';stopMic()}}
+  an.minDecibels=-90;an.maxDecibels=-22;listening=true;hint.style.display='none';micB.textContent=tr('stop');micB.setAttribute('aria-pressed','true');
+  setName('listening');wake(true)}
+  catch(e){stopMic();setName('nomic')}}
 micB.addEventListener('click',()=>listening?stopMic():startMic());
 fig.addEventListener('click',()=>document.body.classList.toggle('bare'));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function toggle(){if(playB.disabled)return;audio.paused?start():audio.pause()}
 playB.addEventListener('click',toggle);
-audio.addEventListener('play',()=>{wake(true);playB.textContent='❚❚';playB.setAttribute('aria-label','Pause')});
-audio.addEventListener('pause',()=>{if(!listening)wake(false);playB.textContent='▶';playB.setAttribute('aria-label','Play')});
+audio.addEventListener('play',()=>{wake(true);playB.textContent='❚❚';playB.setAttribute('aria-label',tr('pause'))});
+audio.addEventListener('pause',()=>{if(!listening)wake(false);playB.textContent='▶';playB.setAttribute('aria-label',tr('play'))});
 audio.addEventListener('loadedmetadata',()=>dur.textContent=fmt(audio.duration));
 audio.addEventListener('timeupdate',()=>{cur.textContent=fmt(audio.currentTime);if(audio.duration&&!pos.matches(':active'))pos.value=audio.currentTime/audio.duration*1000});
 pos.addEventListener('input',()=>{if(audio.duration)audio.currentTime=pos.value/1000*audio.duration});
@@ -132,43 +133,44 @@ function feedback(zoom,rot,shift,blur){
   bx.globalCompositeOperation='copy';bx.drawImage(cv,0,0);
   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
   ctx.save();ctx.translate(W/2,H/2);ctx.rotate(rot);ctx.scale(zoom,zoom);ctx.translate(-W/2,-H/2);
-  ctx.globalAlpha=keep;ctx.filter=`hue-rotate(${shift}deg)`+(blur?` blur(${blur}px)`:'');ctx.drawImage(buf,0,0);ctx.restore();
+  ctx.globalAlpha=keep;ctx.filter=`hue-rotate(${shift}deg) contrast(1.04)`+(blur?` blur(${blur}px)`:'');ctx.drawImage(buf,0,0);ctx.restore();
   ctx.filter='none';ctx.globalAlpha=1;
 }
 function col(h,l,a){return`hsla(${h%360},95%,${l}%,${a})`}
 
+const sw=new Float32Array(2048);
 let barV=new Float32Array(48),barP=new Float32Array(48),wv=new Float32Array(256),fh=0,facc=0,wmax=.1;
 function bars(){
   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
   const B2=bands(48),n=48,gap=3*dpr,bw=(W-gap*(n+1))/n,top=H*.78;
-  for(let i=0;i<n;i++){const v=Math.pow(B2[i],1.4);barV[i]+=(v-barV[i])*(v>barV[i]?.07:.025);
+  for(let i=0;i<n;i++){const v=Math.pow(B2[i],1.4);barV[i]+=(v-barV[i])*(v>barV[i]?.14:.05);
     const h=Math.max(2*dpr,barV[i]*top),x=gap+i*(bw+gap);
     const g=ctx.createLinearGradient(0,H,0,H-h);g.addColorStop(0,col(hue+i*2,30,1));g.addColorStop(1,col(hue+50+i*2,62,1));
     ctx.fillStyle=g;ctx.fillRect(x,H-h,bw,h);
-    barP[i]=Math.max(barP[i]-.0012,barV[i]);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x,H-barP[i]*top-4*dpr,bw,2*dpr)}
+    barP[i]=Math.max(barP[i]-.0025,barV[i]);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x,H-barP[i]*top-4*dpr,bw,2*dpr)}
 }
 let wb=0,wm=0,wt=0,wn=.1;
 function waves(B,bass,mid,treb){
   feedback(1,0,0);
-  wb+=(bass-wb)*.05;wm+=(mid-wm)*.05;wt+=(treb-wt)*.05;wn=Math.max(wb+wm+wt,wn*.997,.05);
+  wb+=(bass-wb)*.09;wm+=(mid-wm)*.09;wt+=(treb-wt)*.09;wn=Math.max(wb+wm+wt,wn*.997,.05);
   const k=1/wn,P=Math.PI*2;ctx.lineCap='round';ctx.lineJoin='round';
   for(let L=2;L>=0;L--){const cy=H/2+(L-1)*H*.12,A=H*.11*(1-L*.15);
     ctx.lineWidth=(3.4-L*.8)*dpr;ctx.strokeStyle=col(hue+L*45,64,.9-L*.2);ctx.shadowColor=col(hue+L*45,60,1);ctx.shadowBlur=12*dpr;ctx.beginPath();
     for(let j=0;j<=160;j++){const f=j/160,x=f*W;
-      const y=cy+A*k*(wb*Math.sin(f*P*1.1+t*.9+L*1.3)+wm*.8*Math.sin(f*P*2.6-t*1.4+L*2.1)+wt*.5*Math.sin(f*P*6+t*2.2+L*3.7));
+      const y=cy+A*k*(wb*Math.sin(f*P*1.1+t*1.4+L*1.3)+wm*.8*Math.sin(f*P*2.6-t*2.1+L*2.1)+wt*.5*Math.sin(f*P*6+t*3.3+L*3.7));
       j?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke()}
   ctx.shadowBlur=0;
 }
 function tunnel(B,bass,mid){
-  feedback(1.015+bass*.05+kick*.04,.003+mid*.01,2);
+  feedback(1.008+bass*.025+kick*.02,.0015+mid*.005,1);
   const r0=Math.min(W,H)*(.12+bass*.12),N=256;ctx.lineWidth=2.5*dpr;ctx.strokeStyle=col(hue,62,.95);ctx.shadowColor=col(hue,60,1);ctx.shadowBlur=12*dpr;ctx.beginPath();
-  for(let i=0;i<=N;i++){const a=i/N*Math.PI*2,s=wave[Math.floor(i/N*2047)]-128,r=r0+s/128*r0*.9;const x=W/2+Math.cos(a)*r,y=H/2+Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+  for(let i=0;i<=N;i++){const a=i/N*Math.PI*2,s=sw[Math.floor(i/N*2047)],r=r0+s/128*r0*.9;const x=W/2+Math.cos(a)*r,y=H/2+Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
   ctx.closePath();ctx.stroke();ctx.shadowBlur=0;
 }
 function kaleido(B,bass,mid,treb){
-  feedback(.985+bass*.03,.012+mid*.04,4+treb*10);
+  feedback(.99+bass*.02,.006+mid*.02,2+treb*5);
   const R=Math.min(W,H)*.48,K=8;ctx.save();ctx.translate(W/2,H/2);ctx.lineWidth=2*dpr;ctx.lineCap='round';
-  for(let k=0;k<K;k++){ctx.save();ctx.rotate(k*Math.PI*2/K+t*.2);for(const m of[1,-1]){ctx.save();ctx.scale(1,m);ctx.beginPath();
+  for(let k=0;k<K;k++){ctx.save();ctx.rotate(k*Math.PI*2/K+t*.1);for(const m of[1,-1]){ctx.save();ctx.scale(1,m);ctx.beginPath();
     for(let i=0;i<B.length;i++){const d=i/B.length*R,y=B[i]*R*.35;i?ctx.lineTo(d,y):ctx.moveTo(d,y)}
     ctx.strokeStyle=col(hue+k*12,60,.8);ctx.stroke();ctx.restore()}ctx.restore()}
   ctx.fillStyle=col(hue+180,70,.9);ctx.beginPath();ctx.arc(0,0,(6+bass*40)*dpr,0,7);ctx.fill();ctx.restore();
@@ -182,25 +184,27 @@ function starburst(B,bass){
 }
 
 function scope(B,bass){
-  feedback(1.004+bass*.01,.002,1.5);
-  const S=Math.min(W,H)*.42*(1+bass*.4),D=37;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(t*.15);
+  feedback(1.002+bass*.005,.001,.7);
+  const S=Math.min(W,H)*.42*(1+bass*.4),D=37;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(t*.07);
   ctx.lineWidth=2*dpr;ctx.strokeStyle=col(hue+120,65,.9);ctx.shadowColor=col(hue+120,60,1);ctx.shadowBlur=14*dpr;ctx.beginPath();
-  for(let i=0;i<1400;i+=2){const x=(wave[i]-128)/128*S,y=(wave[i+D]-128)/128*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+  for(let i=0;i<1400;i+=2){const x=sw[i]/128*S,y=sw[i+D]/128*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
   ctx.stroke();ctx.restore();ctx.shadowBlur=0;
 }
 function fountain(B,bass){
-  feedback(1,0,0);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
   const g=.045*dpr,x0=W/2,y0=H*.86;let e=0;for(let i=0;i<64;i++)e+=B[i];e/=64;
-  fh+=(H*(.26+bass*.38+kick*.04)-fh)*.04;
-  const pg=ctx.createRadialGradient(x0,y0+6*dpr,0,x0,y0+6*dpr,W*.4);pg.addColorStop(0,col(hue+20,60,.03));pg.addColorStop(1,col(hue+20,60,0));
+  fh+=(H*Math.min(.68,.4+bass*.32+kick*.04)-fh)*.04;
+  const pg=ctx.createRadialGradient(x0,y0+6*dpr,0,x0,y0+6*dpr,W*.4);pg.addColorStop(0,col(hue+20,60,.25));pg.addColorStop(1,col(hue+20,60,0));
   ctx.fillStyle=pg;ctx.beginPath();ctx.ellipse(x0,y0+6*dpr,W*.4,H*.025,0,0,7);ctx.fill();
   const sc=Math.min(1,W/H/.75),jets=[[0,1],[.2*sc,.72],[-.2*sc,.72],[.4*sc,.46],[-.4*sc,.46]];
-  facc+=.7+e*1.6;const cnt=Math.floor(facc);facc-=cnt;
-  if(parts.length<2600)jets.forEach(([a,hm],ji)=>{const v=Math.sqrt(2*g*fh*hm)/Math.cos(a);
+  facc+=2.2+e*2.5;const cnt=Math.floor(facc);facc-=cnt;
+  if(parts.length<4500)jets.forEach(([a,hm],ji)=>{const v=Math.sqrt(2*g*fh*hm)/Math.cos(a);
     for(let k=0;k<cnt;k++){const aa=a+(Math.random()-.5)*.03,vv=v*(1+(Math.random()-.5)*.04);
-      parts.push({x:x0,y:y0,vx:Math.sin(aa)*vv,vy:-Math.cos(aa)*vv,h:hue+ji*18,s:(.9+Math.random()*.9)*dpr})}});
-  for(const p of parts){p.vy+=g;p.x+=p.vx;p.y+=p.vy;if(p.vy>0&&p.y>y0){p.dead=1;continue}
-    ctx.fillStyle=`hsla(${p.h%360},70%,76%,.85)`;ctx.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s)}
+      parts.push({x:x0,y:y0,vx:Math.sin(aa)*vv,vy:-Math.cos(aa)*vv,j:ji})}});
+  ctx.lineWidth=1.2*dpr;ctx.lineCap='round';
+  for(let ji=0;ji<5;ji++){ctx.strokeStyle=`hsla(${(hue+ji*18)%360},70%,76%,.55)`;ctx.beginPath();
+    for(const p of parts){if(p.j!==ji)continue;p.vy+=g;p.x+=p.vx;p.y+=p.vy;if(p.vy>0&&p.y>y0){p.dead=1;continue}
+      ctx.moveTo(p.x-p.vx*2,p.y-p.vy*2);ctx.lineTo(p.x,p.y)}ctx.stroke()}
   parts=parts.filter(p=>!p.dead);
 }
 function spiral(B,bass,mid){
@@ -211,28 +215,28 @@ function spiral(B,bass,mid){
   ctx.restore();
 }
 function lovers(B,bass,mid,treb){
-  feedback(1.008+bass*.015,.004+mid*.006,0,1.1*dpr);
-  const m=Math.min(W,H),a=t*.35,near=.5+.5*Math.cos(t*.21),d=m*(.06+.3*near)*(1-kick*.2),cx=W/2,cy=H/2;
+  feedback(1.005+bass*.01,.002+mid*.003,0,1.1*dpr);
+  const m=Math.min(W,H),a=t*.21,near=.5+.5*Math.cos(t*.13),d=m*(.06+.3*near)*(1-kick*.2),cx=W/2,cy=H/2;
   const A=[cx+Math.cos(a)*d,cy+Math.sin(a)*d*.75],Bp=[cx-Math.cos(a)*d,cy-Math.sin(a)*d*.75];
   const lc=(h,l,a)=>`hsla(${h},70%,${l}%,${a})`,hA=338+Math.sin(t*.07)*4,hB=250+Math.sin(t*.09)*4,close=1-near;
   // the thread that joins them
   const dx=Bp[0]-A[0],dy=Bp[1]-A[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,N=140;
   const tg=ctx.createLinearGradient(A[0],A[1],Bp[0],Bp[1]);tg.addColorStop(0,lc(hA,60,.85));tg.addColorStop(.5,lc(294,65,.85));tg.addColorStop(1,lc(hB,60,.85));
   ctx.lineWidth=2*dpr;ctx.strokeStyle=tg;ctx.beginPath();
-  for(let i=0;i<=N;i++){const f=i/N,o=(wave[i*12]-128)/128*m*.07*(1+bass)*Math.sin(f*Math.PI);const x=A[0]+dx*f+nx*o,y=A[1]+dy*f+ny*o;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();
+  for(let i=0;i<=N;i++){const f=i/N,o=sw[i*12]/128*m*.07*(1+bass)*Math.sin(f*Math.PI);const x=A[0]+dx*f+nx*o,y=A[1]+dy*f+ny*o;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();
   // the two circles
   const r=m*(.07+bass*.06);
   [[A,hA,0],[Bp,hB,1024]].forEach(([p,h,off])=>{
     const g=ctx.createRadialGradient(p[0],p[1],0,p[0],p[1],r*1.3);g.addColorStop(0,lc(h,50,.4));g.addColorStop(1,lc(h,40,0));
     ctx.fillStyle=g;ctx.beginPath();ctx.arc(p[0],p[1],r*1.3,0,7);ctx.fill();
     ctx.strokeStyle=lc(h,62,.9);ctx.lineWidth=2*dpr;
-    for(let k=0;k<3;k++){ctx.beginPath();for(let i=0;i<=96;i++){const an=i/96*Math.PI*2,s=(wave[(off+i*8)%2048]-128)/128,rr=r*(1+s*.35)-k*3*dpr;const x=p[0]+Math.cos(an)*rr,y=p[1]+Math.sin(an)*rr*.8+k*5*dpr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.stroke()}
+    for(let k=0;k<3;k++){ctx.beginPath();for(let i=0;i<=96;i++){const an=i/96*Math.PI*2,s=sw[(off+i*8)%2048]/128,rr=r*(1+s*.35)-k*3*dpr;const x=p[0]+Math.cos(an)*rr,y=p[1]+Math.sin(an)*rr*.8+k*5*dpr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.stroke()}
   });
   // where they meet, a burst
   const glow=Math.min(1,close*1.1+kick*.6+bass*.3);
   if(glow>.15){const mx=(A[0]+Bp[0])/2,my=(A[1]+Bp[1])/2;ctx.lineWidth=1.2*dpr;
     let e=0;for(let i=0;i<64;i++)e+=B[i];e/=64;
-    for(let i=0;i<90;i++){const an=i/90*Math.PI*2+t*.3+Math.random()*.1,L=(.45+e*.8+B[(i*37)%64]*.15)*(.85+Math.random()*.3)*m*.28*glow;let x=mx,y=my;
+    for(let i=0;i<90;i++){const an=i/90*Math.PI*2+t*.18+Math.random()*.1,L=(.45+e*.8+B[(i*37)%64]*.15)*(.85+Math.random()*.3)*m*.28*glow;let x=mx,y=my;
       ctx.strokeStyle=`hsla(${294+treb*10+(Math.random()-.5)*14},70%,${62+Math.random()*18}%,${.25+glow*.3})`;ctx.beginPath();ctx.moveTo(x,y);
       for(let s=1;s<=4;s++){const rr=L*s/4,j=(Math.random()-.5)*.35;x=mx+Math.cos(an+j)*rr;y=my+Math.sin(an+j)*rr;ctx.lineTo(x,y)}ctx.stroke()}}
 }
@@ -278,6 +282,7 @@ function rain(B,bass){
 function frame(){
   slow=mode<8;t+=(slow?.5:1)/60;if(an)an.smoothingTimeConstant=slow?.88:.78;
   if(an&&(listening||!audio.paused)){an.getByteFrequencyData(freq);an.getByteTimeDomainData(wave)}else if(!url||audio.paused&&!audio.currentTime)demo();else{for(let i=0;i<1024;i++)freq[i]*=.92;for(let i=0;i<2048;i++)wave[i]=128+(wave[i]-128)*.9}
+  for(let i=0;i<2048;i++)sw[i]+=(wave[i]-128-sw[i])*.22;
   const bass=band(1,10),mid=band(10,90),treb=band(90,400);
   kick=bass>avgBass*1.25&&bass>.35?1:kick*.85;avgBass=avgBass*.95+bass*.05;
   hue+=(.4+treb*3)*(slow?.5:1);
@@ -286,6 +291,30 @@ function frame(){
   if(W&&H)[bars,waves,tunnel,kaleido,starburst,scope,fountain,spiral,lovers,rain][mode](B,bass,mid,treb);
   requestAnimationFrame(frame);
 }
+const TX={
+ en:{modes:['Bars','Waves','Tunnel','Kaleidoscope','Starburst','Scope','Fountain','Spiral','Lovers','Rain'],auto:'Auto ⟳',autoT:'Switch modes every 20 seconds',
+  listen:'Listen',stop:'Stop listening',choose:'Choose song',trails:'Trails',trailL:'Trail length',fs:'Fullscreen',other:'中文',play:'Play',pause:'Pause',pos:'Position',
+  none:'No song loaded',listening:'Listening through the microphone. Play music nearby.',nomic:'The microphone is unavailable. Allow microphone access for this app and try again.',
+  hint:'<b>Tap Listen</b> and play music from any app or speaker,<br>or choose a song file.<br><small>Tap the picture to hide the controls.</small>'},
+ zh:{modes:['柱状','波浪','隧道','万花筒','星爆','示波器','喷泉','螺旋','恋人','雨滴'],auto:'自动 ⟳',autoT:'每 20 秒切换一次模式',
+  listen:'聆听',stop:'停止聆听',choose:'选择歌曲',trails:'拖尾',trailL:'拖尾长度',fs:'全屏',other:'English',play:'播放',pause:'暂停',pos:'进度',
+  none:'未加载歌曲',listening:'正在通过麦克风聆听，请在附近播放音乐。',nomic:'无法使用麦克风。请允许本应用访问麦克风后重试。',
+  hint:'<b>点击“聆听”</b>，然后用任意应用或音箱播放音乐，<br>或选择一首歌曲文件。<br><small>点击画面可隐藏控制栏。</small>'}};
+let lang='en',nameKey='none';
+try{lang=localStorage.getItem('vizLang')||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en')}catch(e){lang=(navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'}
+if(!TX[lang])lang='en';
+function tr(k){return TX[lang][k]}
+function setName(k){nameKey=k;nameEl.textContent=tr(k)}
+const langB=document.getElementById('lang');
+function applyLang(){const L=TX[lang];document.documentElement.lang=lang==='zh'?'zh-Hans':'en';
+  modesEl.querySelectorAll('[data-m]').forEach(b=>b.textContent=L.modes[+b.dataset.m]);
+  autoB.textContent=L.auto;autoB.title=L.autoT;micB.textContent=listening?L.stop:L.listen;
+  document.querySelector('.file').firstChild.nodeValue=L.choose;document.querySelector('.trail').firstChild.nodeValue=L.trails;
+  trailEl.setAttribute('aria-label',L.trailL);pos.setAttribute('aria-label',L.pos);document.getElementById('fs').textContent=L.fs;
+  langB.textContent=L.other;langB.lang=lang==='zh'?'en':'zh-Hans';hint.innerHTML=L.hint;
+  playB.setAttribute('aria-label',audio.paused?L.play:L.pause);if(nameKey)nameEl.textContent=L[nameKey]}
+langB.addEventListener('click',()=>{lang=lang==='zh'?'en':'zh';try{localStorage.setItem('vizLang',lang)}catch(e){}applyLang()});
+applyLang();
 requestAnimationFrame(frame);
 }
 </script>
