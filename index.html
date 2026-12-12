@@ -183,14 +183,16 @@ function starburst(B,bass){
   ctx.restore();
 }
 
+const scA=new Float32Array(1440),scB=new Float32Array(1440);let scF=0;
 function scope(B,bass){
-  feedback(1.002+bass*.005,.001,.7);
-  const S=Math.min(W,H)*.42*(1+bass*.4),D=37;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(t*.07);
+  if(scF++%4===0){scA.set(scB);for(let i=0;i<1440;i++)scB[i]=wave[i]-128}const q=(scF%4)/4;
+  feedback(1.001+bass*.0025,.0005,.35);
+  const S=Math.min(W,H)*.42*(1+bass*.4),D=37;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(t*.035);
   ctx.lineWidth=2*dpr;ctx.strokeStyle=col(hue+120,65,.9);ctx.shadowColor=col(hue+120,60,1);ctx.shadowBlur=14*dpr;ctx.beginPath();
-  for(let i=0;i<1400;i+=2){const x=sw[i]/128*S,y=sw[i+D]/128*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+  for(let i=0;i<1400;i+=2){const x=(scA[i]+(scB[i]-scA[i])*q)/128*S,y=(scA[i+D]+(scB[i+D]-scA[i+D])*q)/128*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
   ctx.stroke();ctx.restore();ctx.shadowBlur=0;
 }
-let fmist=null;
+let fmist=null,loverE=0;const brC=new Float32Array(720).map(Math.random),brT=Float32Array.from(brC);
 function mistLayer(c,sp,y,al){const off=((t*sp*dpr)%W+W)%W;ctx.globalAlpha=Math.min(1,al);ctx.drawImage(c,off-W,y);ctx.drawImage(c,off,y);ctx.globalAlpha=1}
 function fountain(B,bass){
   if(!fmist||fmist.w!==W||fmist.h!==H)fmist={w:W,h:H,b:makeMist(225,40,.06),f:makeMist(265,30,.07)};
@@ -221,7 +223,7 @@ function spiral(B,bass,mid){
 }
 function lovers(B,bass,mid,treb){
   feedback(1.005+bass*.01,.002+mid*.003,0,1.1*dpr);
-  const m=Math.min(W,H),a=t*.21,near=.5+.5*Math.cos(t*.13),d=m*(.06+.3*near)*(1-kick*.2),cx=W/2,cy=H/2;
+  const m=Math.min(W,H),a=t*.26,near=.5+.5*Math.cos(t*.16),d=m*(.06+.3*near)*(1-kick*.2),cx=W/2,cy=H/2;
   const A=[cx+Math.cos(a)*d,cy+Math.sin(a)*d*.75],Bp=[cx-Math.cos(a)*d,cy-Math.sin(a)*d*.75];
   const lc=(h,l,a)=>`hsla(${h},70%,${l}%,${a})`,hA=338+Math.sin(t*.07)*4,hB=250+Math.sin(t*.09)*4,close=1-near;
   // the thread that joins them
@@ -240,10 +242,11 @@ function lovers(B,bass,mid,treb){
   // where they meet, a burst
   const glow=Math.min(1,close*1.1+kick*.6+bass*.3);
   if(glow>.15){const mx=(A[0]+Bp[0])/2,my=(A[1]+Bp[1])/2;ctx.lineWidth=1.2*dpr;
-    let e=0;for(let i=0;i<64;i++)e+=B[i];e/=64;
-    for(let i=0;i<90;i++){const an=i/90*Math.PI*2+t*.18+Math.random()*.1,L=(.45+e*.8+B[(i*37)%64]*.15)*(.85+Math.random()*.3)*m*.28*glow;let x=mx,y=my;
-      ctx.strokeStyle=`hsla(${294+treb*10+(Math.random()-.5)*14},70%,${62+Math.random()*18}%,${.25+glow*.3})`;ctx.beginPath();ctx.moveTo(x,y);
-      for(let s=1;s<=4;s++){const rr=L*s/4,j=(Math.random()-.5)*.35;x=mx+Math.cos(an+j)*rr;y=my+Math.sin(an+j)*rr;ctx.lineTo(x,y)}ctx.stroke()}}
+    let e=0;for(let i=0;i<64;i++)e+=B[i];e/=64;loverE+=(e-loverE)*.06;
+    for(let k=0;k<720;k++){if(Math.random()<.03)brT[k]=Math.random();brC[k]+=(brT[k]-brC[k])*.08}const R=k=>brC[k];
+    for(let i=0;i<90;i++){const o=i*8,an=i/90*Math.PI*2+t*.09+R(o)*.1,L=(.45+loverE*.8+B[(i*37)%64]*.08)*(.85+R(o+1)*.3)*m*.28*glow;let x=mx,y=my;
+      ctx.strokeStyle=`hsla(${294+(R(o+2)-.5)*14},70%,${62+R(o+3)*18}%,${.25+glow*.3})`;ctx.beginPath();ctx.moveTo(x,y);
+      for(let s=1;s<=4;s++){const rr=L*s/4,j=(R(o+3+s)-.5)*.35;x=mx+Math.cos(an+j)*rr;y=my+Math.sin(an+j)*rr;ctx.lineTo(x,y)}ctx.stroke()}}
 }
 
 let mist=null,mistGlow=0,prevF=new Float32Array(160),fluxH=[];
