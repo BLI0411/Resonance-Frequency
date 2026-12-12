@@ -190,9 +190,13 @@ function scope(B,bass){
   for(let i=0;i<1400;i+=2){const x=sw[i]/128*S,y=sw[i+D]/128*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
   ctx.stroke();ctx.restore();ctx.shadowBlur=0;
 }
+let fmist=null;
+function mistLayer(c,sp,y,al){const off=((t*sp*dpr)%W+W)%W;ctx.globalAlpha=Math.min(1,al);ctx.drawImage(c,off-W,y);ctx.drawImage(c,off,y);ctx.globalAlpha=1}
 function fountain(B,bass){
-  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  if(!fmist||fmist.w!==W||fmist.h!==H)fmist={w:W,h:H,b:makeMist(225,40,.06),f:makeMist(265,30,.07)};
+  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#03040c');bg.addColorStop(.75,'#0a0b22');bg.addColorStop(1,'#120e2c');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   const g=.045*dpr,x0=W/2,y0=H*.86;let e=0;for(let i=0;i<64;i++)e+=B[i];e/=64;
+  mistLayer(fmist.b,-5,H*.02,.5+e*.8);
   fh+=(H*Math.min(.68,.4+bass*.32+kick*.04)-fh)*.04;
   const pg=ctx.createRadialGradient(x0,y0+6*dpr,0,x0,y0+6*dpr,W*.4);pg.addColorStop(0,col(hue+20,60,.25));pg.addColorStop(1,col(hue+20,60,0));
   ctx.fillStyle=pg;ctx.beginPath();ctx.ellipse(x0,y0+6*dpr,W*.4,H*.025,0,0,7);ctx.fill();
@@ -206,6 +210,7 @@ function fountain(B,bass){
     for(const p of parts){if(p.j!==ji)continue;p.vy+=g;p.x+=p.vx;p.y+=p.vy;if(p.vy>0&&p.y>y0){p.dead=1;continue}
       ctx.moveTo(p.x-p.vx*2,p.y-p.vy*2);ctx.lineTo(p.x,p.y)}ctx.stroke()}
   parts=parts.filter(p=>!p.dead);
+  mistLayer(fmist.f,8,H*.5,.55+e*.8);
 }
 function spiral(B,bass,mid){
   feedback(1.012+bass*.02,.025+mid*.05,3);
