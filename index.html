@@ -185,9 +185,9 @@ function starburst(B,bass){
 
 const scA=new Float32Array(1440),scB=new Float32Array(1440);let scF=0;
 function scope(B,bass){
-  if(scF++%4===0){scA.set(scB);for(let i=0;i<1440;i++)scB[i]=wave[i]-128}const q=(scF%4)/4;
+  if(scF++%6===0){scA.set(scB);for(let i=0;i<1440;i++)scB[i]=wave[i]-128}const q=(scF%6)/6;
   feedback(1.001+bass*.0025,.0005,.35);
-  const S=Math.min(W,H)*.42*(1+bass*.4),D=37;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(t*.035);
+  const S=Math.min(W,H)*.42*(1+bass*.4),D=37;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(t*.025);
   ctx.lineWidth=2*dpr;ctx.strokeStyle=col(hue+120,65,.9);ctx.shadowColor=col(hue+120,60,1);ctx.shadowBlur=14*dpr;ctx.beginPath();
   for(let i=0;i<1400;i+=2){const x=(scA[i]+(scB[i]-scA[i])*q)/128*S,y=(scA[i+D]+(scB[i+D]-scA[i+D])*q)/128*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
   ctx.stroke();ctx.restore();ctx.shadowBlur=0;
